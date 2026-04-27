@@ -13,6 +13,7 @@ export interface JobStore {
   createJob(job: StoredImageJob): Promise<void>;
   getJob(jobId: string): Promise<StoredImageJob | null>;
   updateJob(jobId: string, patch: Partial<StoredImageJob>): Promise<void>;
+  deleteJob(jobId: string): Promise<void>;
 }
 
 const optionalFields = ["started_at", "completed_at", "error"] as const;
@@ -68,6 +69,10 @@ export class RedisJobStore implements JobStore {
 
   async updateJob(jobId: string, patch: Partial<StoredImageJob>): Promise<void> {
     await this.redis.hset(jobKey(jobId), updatedJobFields(patch));
+  }
+
+  async deleteJob(jobId: string): Promise<void> {
+    await this.redis.del(jobKey(jobId));
   }
 }
 

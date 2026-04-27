@@ -40,6 +40,12 @@ function formWithFile(file?: File): FormData {
   return form;
 }
 
+class FailingQueue extends MemoryQueue {
+  override async add(): Promise<void> {
+    throw new Error("queue unavailable");
+  }
+}
+
 describe("POST /api/jobs", () => {
   test("missing file returns 400", async () => {
     const { app } = appWithMemory();
@@ -105,5 +111,30 @@ describe("POST /api/jobs", () => {
     const stored = await jobStore.getJob(payload.job_id);
     expect(stored?.status).toBe("pending");
     expect(stored?.original_filename).toBe("sample.png");
+  });
+
+  test("queue failure cleans up the pending job", async () => {
+    const jobStore = new MemoryJobStore();
+    const app = createApp({
+      config: testConfig({
+        uploadDir: join(tempDir, "uploads"),
+        processedDir: join(tempDir, "processed"),
+      }),
+      jobStore,
+      queue: new FailingQueue(),
+    });
+
+    const response = await app.request("/api/jobs", {
+      method: "POST",
+      body: formWithFile(
+        new File([new Uint8Array([137, 80, 78, 71])], "sample.png", { type: "image/png" }),
+      ),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "unable to queue image for processing. please try again.",
+    });
+    expect(jobStore.jobs).toHaveLength(0);
   });
 });

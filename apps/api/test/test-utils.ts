@@ -20,6 +20,10 @@ export class MemoryJobStore implements JobStore {
     if (!current) return;
     this.jobs.set(jobId, { ...current, ...patch });
   }
+
+  async deleteJob(jobId: string): Promise<void> {
+    this.jobs.delete(jobId);
+  }
 }
 
 export class MemoryQueue implements ImageJobQueue {
