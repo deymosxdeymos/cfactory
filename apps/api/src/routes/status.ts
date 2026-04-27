@@ -9,7 +9,7 @@ export function createStatusRoute(jobStore: JobStore): Hono {
     const job = await jobStore.getJob(c.req.param("job_id"));
 
     if (!job) {
-      return c.json({ error: "Job not found." }, 404);
+      return c.json({ error: "job not found." }, 404);
     }
 
     const response: JobStatusResponse = {

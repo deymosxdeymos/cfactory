@@ -88,6 +88,6 @@ describe("GET /api/jobs/:job_id/download", () => {
 
     const response = await app.request("/api/jobs/job-1/download");
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: "Processed image file is missing." });
+    expect(await response.json()).toEqual({ error: "processed image file is missing." });
   });
 });

@@ -11,13 +11,14 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export async function uploadImage(file: File): Promise<UploadResponse> {
+export async function uploadImage(file: File, signal?: AbortSignal): Promise<UploadResponse> {
   const form = new FormData();
   form.set("image", file);
 
   const response = await fetch(`${API_BASE_URL}/api/jobs`, {
     method: "POST",
     body: form,
+    signal,
   });
 
   if (!response.ok) {
@@ -27,8 +28,8 @@ export async function uploadImage(file: File): Promise<UploadResponse> {
   return response.json() as Promise<UploadResponse>;
 }
 
-export async function fetchAppConfig(): Promise<AppConfigResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/config`);
+export async function fetchAppConfig(signal?: AbortSignal): Promise<AppConfigResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/config`, { signal });
 
   if (!response.ok) {
     throw new Error(await readError(response));
@@ -37,8 +38,11 @@ export async function fetchAppConfig(): Promise<AppConfigResponse> {
   return response.json() as Promise<AppConfigResponse>;
 }
 
-export async function fetchJobStatus(jobId: string): Promise<JobStatusResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/jobs/${jobId}`);
+export async function fetchJobStatus(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<JobStatusResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/jobs/${jobId}`, { signal });
 
   if (!response.ok) {
     throw new Error(await readError(response));

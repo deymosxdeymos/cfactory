@@ -21,7 +21,7 @@ export async function processImage(inputPath: string, outputPath: string): Promi
       .webp({ quality: WEBP_QUALITY })
       .toFile(outputPath);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Unknown image processing error";
-    throw new ImageProcessingError(`Unable to process image: ${detail}`);
+    const detail = error instanceof Error ? error.message : "unknown image processing error";
+    throw new ImageProcessingError(`unable to process image: ${detail}`);
   }
 }

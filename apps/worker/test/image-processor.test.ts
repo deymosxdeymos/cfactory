@@ -65,6 +65,6 @@ describe("processImage", () => {
     const output = join(tempDir, "corrupt.webp");
     await writeFile(input, "not an image");
 
-    expect(processImage(input, output)).rejects.toThrow("Unable to process image");
+    expect(processImage(input, output)).rejects.toThrow("unable to process image");
   });
 });

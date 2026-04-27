@@ -35,7 +35,7 @@ export function createUploadRoute({ config, jobStore, queue }: UploadRouteDeps):
       maxSize: config.maxUploadBytes + MULTIPART_UPLOAD_OVERHEAD_BYTES,
       onError: (c) =>
         c.json(
-          { error: `Image must be ${formatUploadLimit(config.maxUploadBytes)} or smaller.` },
+          { error: `image must be ${formatUploadLimit(config.maxUploadBytes)} or smaller.` },
           413,
         ),
     }),
@@ -46,22 +46,22 @@ export function createUploadRoute({ config, jobStore, queue }: UploadRouteDeps):
     const image = body.image;
 
     if (!(image instanceof File)) {
-      return c.json({ error: "Multipart field 'image' is required." }, 400);
+      return c.json({ error: "multipart field 'image' is required." }, 400);
     }
 
     if (image.size === 0) {
-      return c.json({ error: "Uploaded image must not be empty." }, 400);
+      return c.json({ error: "uploaded image must not be empty." }, 400);
     }
 
     if (image.size > config.maxUploadBytes) {
       return c.json(
-        { error: `Image must be ${formatUploadLimit(config.maxUploadBytes)} or smaller.` },
+        { error: `image must be ${formatUploadLimit(config.maxUploadBytes)} or smaller.` },
         413,
       );
     }
 
     if (!isSupportedImageMimeType(image.type)) {
-      return c.json({ error: "Unsupported image type. Use JPG, PNG, or WebP." }, 415);
+      return c.json({ error: "unsupported image type. use JPG, PNG, or WebP." }, 415);
     }
 
     const jobId = crypto.randomUUID();

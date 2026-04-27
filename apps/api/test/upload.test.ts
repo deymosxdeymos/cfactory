@@ -49,7 +49,7 @@ describe("POST /api/jobs", () => {
     });
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "Multipart field 'image' is required." });
+    expect(await response.json()).toEqual({ error: "multipart field 'image' is required." });
   });
 
   test("unsupported MIME type returns 415", async () => {

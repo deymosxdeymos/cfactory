@@ -54,7 +54,7 @@ Open http://localhost:5173, upload a JPG/PNG/WebP image up to 20MB, wait for the
 1. Start the stack with Docker Compose or the local development commands above.
 2. Open the web UI at http://localhost:5173.
 3. Upload a large JPG, PNG, or WebP image.
-4. Confirm the UI immediately shows a `job_id` with `pending` status.
+4. Confirm the UI immediately shows a `job_id` with `pending` status in the uploader message and queue panel.
 5. Watch the status poll through `processing` to `completed`.
 6. Download the processed WebP image from the completed job panel.
 7. Try an invalid file type or a file over 20MB to see a clear validation error.
