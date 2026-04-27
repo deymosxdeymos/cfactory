@@ -1,0 +1,19 @@
+{
+  "name": "@cfactory/shared",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./constants": "./src/constants.ts",
+    "./env": "./src/env.ts",
+    "./filename": "./src/filename.ts",
+    "./format": "./src/format.ts",
+    "./storage": "./src/storage.ts",
+    "./types": "./src/types.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit"
+  }
+}
