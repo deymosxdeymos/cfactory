@@ -1,58 +1,108 @@
-import { useEffect } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, useRef } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { JobStatusResponse } from "@cfactory/shared";
 import { fetchJobStatus } from "../api";
 import { pollDelays } from "../constants";
-import { sameJobStatus } from "../job-status";
+import { isTerminalJob, sameJobStatus, trimQueueHistory } from "../job-status";
+
+type PollAttemptsByJobId = Record<string, number>;
+
+type Poller = {
+  timer: number;
+  controller: AbortController;
+};
 
 export function useJobPolling({
-  job,
-  pollAttempt,
-  currentJobIdRef,
-  setJob,
-  setPollAttempt,
-  setSubmitError,
+  jobs,
+  pollAttemptsByJobId,
+  setJobs,
+  setPollAttemptsByJobId,
+  setPollingErrorsByJobId,
 }: {
-  job: JobStatusResponse | null;
-  pollAttempt: number;
-  currentJobIdRef: RefObject<string | null>;
-  setJob: Dispatch<SetStateAction<JobStatusResponse | null>>;
-  setPollAttempt: Dispatch<SetStateAction<number>>;
-  setSubmitError: Dispatch<SetStateAction<string | null>>;
+  jobs: JobStatusResponse[];
+  pollAttemptsByJobId: PollAttemptsByJobId;
+  setJobs: Dispatch<SetStateAction<JobStatusResponse[]>>;
+  setPollAttemptsByJobId: Dispatch<SetStateAction<PollAttemptsByJobId>>;
+  setPollingErrorsByJobId: Dispatch<SetStateAction<Record<string, string>>>;
 }) {
-  const jobId = job?.job_id;
-  const jobStatus = job?.status;
+  const pollersRef = useRef<Record<string, Poller>>({});
 
   useEffect(() => {
-    if (!jobId || jobStatus === "completed" || jobStatus === "failed") return;
+    const activeJobIds = new Set<string>();
 
-    const delay = pollDelays[Math.min(pollAttempt, pollDelays.length - 1)];
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const next = await fetchJobStatus(jobId, controller.signal);
-        if (currentJobIdRef.current !== jobId) return;
+    for (const job of jobs) {
+      if (!isTerminalJob(job)) activeJobIds.add(job.job_id);
+    }
 
-        setJob((current) => {
-          if (current?.job_id !== jobId) return current;
-          return sameJobStatus(current, next) ? current : next;
-        });
-        setSubmitError(null);
-        setPollAttempt((attempt) => attempt + 1);
-      } catch (pollError) {
-        if (pollError instanceof DOMException && pollError.name === "AbortError") return;
-        if (currentJobIdRef.current !== jobId) return;
-
-        setSubmitError(
-          pollError instanceof Error ? pollError.message : "unable to read job status.",
-        );
-        setPollAttempt((attempt) => attempt + 1);
+    for (const [jobId, poller] of Object.entries(pollersRef.current)) {
+      if (!activeJobIds.has(jobId)) {
+        window.clearTimeout(poller.timer);
+        poller.controller.abort();
+        delete pollersRef.current[jobId];
       }
-    }, delay);
+    }
 
+    for (const job of jobs) {
+      if (!activeJobIds.has(job.job_id) || pollersRef.current[job.job_id]) continue;
+
+      const attempt = pollAttemptsByJobId[job.job_id] ?? 0;
+      const delay = pollDelays[Math.min(attempt, pollDelays.length - 1)];
+      const controller = new AbortController();
+      const timer = window.setTimeout(async () => {
+        let aborted = false;
+
+        try {
+          const next = await fetchJobStatus(job.job_id, controller.signal);
+
+          setJobs((currentJobs) =>
+            trimQueueHistory(
+              currentJobs.map((currentJob) =>
+                currentJob.job_id === job.job_id && !sameJobStatus(currentJob, next)
+                  ? next
+                  : currentJob,
+              ),
+            ),
+          );
+          setPollingErrorsByJobId((currentErrors) => {
+            if (!(job.job_id in currentErrors)) return currentErrors;
+
+            const { [job.job_id]: _clearedError, ...remainingErrors } = currentErrors;
+            return remainingErrors;
+          });
+        } catch (pollError) {
+          if (pollError instanceof DOMException && pollError.name === "AbortError") {
+            aborted = true;
+            return;
+          }
+
+          setPollingErrorsByJobId((currentErrors) => ({
+            ...currentErrors,
+            [job.job_id]:
+              pollError instanceof Error ? pollError.message : "unable to read job status.",
+          }));
+        } finally {
+          delete pollersRef.current[job.job_id];
+
+          if (!aborted) {
+            setPollAttemptsByJobId((currentAttempts) => ({
+              ...currentAttempts,
+              [job.job_id]: (currentAttempts[job.job_id] ?? 0) + 1,
+            }));
+          }
+        }
+      }, delay);
+
+      pollersRef.current[job.job_id] = { timer, controller };
+    }
+  }, [jobs, pollAttemptsByJobId, setJobs, setPollAttemptsByJobId, setPollingErrorsByJobId]);
+
+  useEffect(() => {
     return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+      for (const poller of Object.values(pollersRef.current)) {
+        window.clearTimeout(poller.timer);
+        poller.controller.abort();
+      }
+      pollersRef.current = {};
     };
-  }, [currentJobIdRef, jobId, jobStatus, pollAttempt, setJob, setPollAttempt, setSubmitError]);
+  }, []);
 }

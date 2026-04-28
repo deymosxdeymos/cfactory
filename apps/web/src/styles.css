@@ -708,13 +708,6 @@ h1 {
   gap: 6px;
 }
 
-.queue-file__icon {
-  flex: 0 0 auto;
-  color: var(--color-muted);
-  font-size: 1rem;
-  line-height: 1;
-}
-
 .queue-item__body strong {
   min-width: 0;
   overflow: hidden;
@@ -756,6 +749,7 @@ h1 {
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -769,6 +763,8 @@ h1 {
   height: 16px;
   flex: 0 0 auto;
   position: relative;
+  align-self: center;
+  line-height: 1;
 }
 
 .queue-state__icon::before {
@@ -788,6 +784,10 @@ h1 {
   animation: spin 850ms linear infinite;
 }
 
+.queue-popover[aria-hidden="true"] .queue-state__icon::before {
+  animation: none;
+}
+
 .queue-state[data-status="completed"] .queue-state__icon::before {
   content: "✓";
   inset: 0;
@@ -795,6 +795,8 @@ h1 {
   place-items: center;
   background: transparent;
   color: var(--color-accent);
+  font-size: 0.8125rem;
+  line-height: 1;
 }
 
 .queue-state[data-status="failed"] .queue-state__icon::before {
@@ -804,7 +806,9 @@ h1 {
   place-items: center;
   background: transparent;
   color: var(--color-danger);
+  font-size: 0.8125rem;
   font-weight: 700;
+  line-height: 1;
 }
 
 .queue-item__actions {

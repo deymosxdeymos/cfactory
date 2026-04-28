@@ -9,39 +9,40 @@ import { UploadPanel } from "./components/UploadPanel";
 import { useFilePreviewUrl } from "./hooks/useFilePreviewUrl";
 import { useJobPolling } from "./hooks/useJobPolling";
 import { useUploadConfig } from "./hooks/useUploadConfig";
-import { jobSummary, validateFile } from "./job-status";
+import { jobSummary, trimQueueHistory, validateFile } from "./job-status";
 
 export default function App() {
   const [file, setFile] = useState<File | null>(null);
-  const [job, setJob] = useState<JobStatusResponse | null>(null);
+  const [jobs, setJobs] = useState<JobStatusResponse[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { uploadLimitBytes, configError } = useUploadConfig();
   const [isUploading, setIsUploading] = useState(false);
-  const [pollAttempt, setPollAttempt] = useState(0);
+  const [pollAttemptsByJobId, setPollAttemptsByJobId] = useState<Record<string, number>>({});
+  const [pollingErrorsByJobId, setPollingErrorsByJobId] = useState<Record<string, string>>({});
   const inputRef = useRef<HTMLInputElement | null>(null);
   const messageRef = useRef<HTMLParagraphElement | null>(null);
-  const currentJobIdRef = useRef<string | null>(null);
   const uploadInFlightRef = useRef(false);
 
+  const latestJob = jobs[0] ?? null;
   const fileError = file ? validateFile(file, uploadLimitBytes) : null;
   const filePreviewUrl = useFilePreviewUrl(file, fileError);
   const canUpload = Boolean(file && !fileError && !configError && !isUploading);
-  const messageError = submitError ?? configError ?? fileError;
+  const pollingError = Object.values(pollingErrorsByJobId)[0] ?? null;
+  const messageError = submitError ?? configError ?? fileError ?? pollingError;
   const message =
     messageError ??
-    (job
-      ? jobSummary(job)
+    (latestJob
+      ? jobSummary(latestJob)
       : uploadLimitBytes === null
         ? "loading upload settings…"
         : `you can upload images up to ${formatBytes(uploadLimitBytes)}.`);
 
   useJobPolling({
-    job,
-    pollAttempt,
-    currentJobIdRef,
-    setJob,
-    setPollAttempt,
-    setSubmitError,
+    jobs,
+    pollAttemptsByJobId,
+    setJobs,
+    setPollAttemptsByJobId,
+    setPollingErrorsByJobId,
   });
 
   const hadMessageErrorRef = useRef(false);
@@ -53,19 +54,10 @@ export default function App() {
     hadMessageErrorRef.current = Boolean(messageError);
   }, [messageError]);
 
-  function resetMonitor() {
-    if (currentJobIdRef.current === null && job === null && pollAttempt === 0) return;
-
-    currentJobIdRef.current = null;
-    setJob(null);
-    setPollAttempt(0);
-  }
-
   function chooseFile(nextFile: File | undefined) {
     if (uploadInFlightRef.current || !nextFile) return;
     setFile(nextFile);
     setSubmitError(null);
-    resetMonitor();
   }
 
   async function submit() {
@@ -74,19 +66,19 @@ export default function App() {
     uploadInFlightRef.current = true;
     setIsUploading(true);
     setSubmitError(null);
-    resetMonitor();
 
     try {
       const uploaded = await uploadImage(file);
-      currentJobIdRef.current = uploaded.job_id;
-      setJob({
+      setPollAttemptsByJobId((currentAttempts) => ({ ...currentAttempts, [uploaded.job_id]: 0 }));
+      const nextJob: JobStatusResponse = {
         job_id: uploaded.job_id,
         status: uploaded.status,
         original_filename: cleanFilename(file.name),
         input_mime_type: file.type as JobStatusResponse["input_mime_type"],
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      });
+      };
+      setJobs((currentJobs) => trimQueueHistory([nextJob, ...currentJobs]));
     } catch (uploadError) {
       setSubmitError(uploadError instanceof Error ? uploadError.message : "upload failed.");
     } finally {
@@ -116,7 +108,7 @@ export default function App() {
             onSubmit={() => void submit()}
           />
 
-          <QueueMonitor job={job} pollAttempt={pollAttempt} />
+          <QueueMonitor jobs={jobs} pollAttemptsByJobId={pollAttemptsByJobId} />
         </div>
       </section>
     </main>

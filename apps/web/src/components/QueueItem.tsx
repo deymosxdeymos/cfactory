@@ -16,9 +16,6 @@ export function QueueItem({ job, pollAttempt, expanded }: QueueItemProps) {
     <div className="queue-item" role="listitem">
       <div className="queue-item__body">
         <div className="queue-file">
-          <span className="queue-file__icon" aria-hidden="true">
-            ▧
-          </span>
           <strong>{job.original_filename}</strong>
         </div>
 
