@@ -99,7 +99,7 @@ The worker performs these steps in order:
 4. Convert to WebP at quality 80
 5. Mark job as `completed` or `failed`
 
-BullMQ retries processing errors up to three times with exponential backoff. Failed jobs are retained for up to 7 days or 5000 entries; completed jobs for up to 24 hours or 1000 entries.
+BullMQ retries processing errors up to three times with exponential backoff, including cases where a worker exits before the job completes. A job is marked `failed` only after its final retry fails. Failed jobs are retained for up to 7 days or 5000 entries; completed jobs for up to 24 hours or 1000 entries.
 
 ## Architecture Notes
 
@@ -124,9 +124,9 @@ bun run check
 bun test
 ```
 
-Optional Redis integration smoke test:
+The API and end-to-end tests use real Redis, BullMQ, filesystem storage, and Sharp-generated images. Run them with Redis available:
 
 ```bash
-docker compose up redis
-RUN_REDIS_INTEGRATION=1 bun test apps/worker/test/integration-smoke.test.ts
+docker compose up -d redis
+RUN_REDIS_INTEGRATION=1 bun test
 ```

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { JobStatus, JobStatusResponse } from "@cfactory/shared";
 import { statusProgress } from "../constants";
+import { QueueEmptyState } from "./QueueEmptyState";
 import { QueueItem } from "./QueueItem";
-import { QueueStub } from "./QueueStub";
 import { StatusRing } from "./StatusRing";
 
 type QueueMonitorProps = {
@@ -60,7 +60,7 @@ export function QueueMonitor({ job, pollAttempt }: QueueMonitorProps) {
           {job ? (
             <QueueItem job={job} pollAttempt={pollAttempt} expanded={expanded} />
           ) : expanded ? (
-            <QueueStub />
+            <QueueEmptyState />
           ) : null}
         </div>
       </div>

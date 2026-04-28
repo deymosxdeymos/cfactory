@@ -7,11 +7,15 @@ export interface ImageJobQueue {
   close(): Promise<void>;
 }
 
+export interface BullImageJobQueueOptions {
+  queueName?: string;
+}
+
 export class BullImageJobQueue implements ImageJobQueue {
   private readonly queue: Queue<ProcessImageJobData>;
 
-  constructor(connection: Redis) {
-    this.queue = new Queue<ProcessImageJobData>(IMAGE_QUEUE_NAME, {
+  constructor(connection: Redis, options: BullImageJobQueueOptions = {}) {
+    this.queue = new Queue<ProcessImageJobData>(options.queueName ?? IMAGE_QUEUE_NAME, {
       connection,
       defaultJobOptions: {
         attempts: 3,
@@ -33,6 +37,10 @@ export class BullImageJobQueue implements ImageJobQueue {
 
   async add(data: ProcessImageJobData): Promise<void> {
     await this.queue.add("process-image", data);
+  }
+
+  async waitUntilReady(): Promise<void> {
+    await this.queue.waitUntilReady();
   }
 
   async close(): Promise<void> {

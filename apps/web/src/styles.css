@@ -670,7 +670,7 @@ h1 {
   padding-block-start: var(--space-l);
 }
 
-.queue-stub {
+.queue-empty-state {
   display: grid;
   justify-items: center;
   gap: var(--space-s);
@@ -682,14 +682,14 @@ h1 {
   text-align: center;
 }
 
-.queue-stub img {
+.queue-empty-state img {
   height: 120px;
   width: auto;
   pointer-events: none;
   user-select: none;
 }
 
-.queue-stub p {
+.queue-empty-state p {
   margin: 0;
 }
 

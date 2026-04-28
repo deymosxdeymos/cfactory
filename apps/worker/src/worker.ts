@@ -7,6 +7,7 @@ import type { JobStore } from "./job-store";
 
 export interface ImageWorkerOptions {
   concurrency?: number;
+  queueName?: string;
 }
 
 export function createImageWorker(
@@ -15,7 +16,7 @@ export function createImageWorker(
   options: ImageWorkerOptions = {},
 ): Worker<ProcessImageJobData> {
   const worker = new Worker<ProcessImageJobData>(
-    IMAGE_QUEUE_NAME,
+    options.queueName ?? IMAGE_QUEUE_NAME,
     async (job: Job<ProcessImageJobData>) => {
       const now = new Date().toISOString();
       await jobStore.updateJob(job.data.job_id, {

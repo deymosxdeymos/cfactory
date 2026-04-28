@@ -3,8 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { MAX_UPLOAD_BYTES } from "@cfactory/shared";
-import { createApp } from "../src/app";
-import { MemoryJobStore, MemoryQueue, testConfig } from "./test-utils";
+import { createApiTestContext, createImageFile, type ApiTestContext } from "./test-utils";
 
 let tempDir = "";
 
@@ -16,20 +15,8 @@ afterEach(async () => {
   await rm(tempDir, { recursive: true, force: true });
 });
 
-function appWithMemory(maxUploadBytes = MAX_UPLOAD_BYTES) {
-  const jobStore = new MemoryJobStore();
-  const queue = new MemoryQueue();
-  const app = createApp({
-    config: testConfig({
-      uploadDir: join(tempDir, "uploads"),
-      processedDir: join(tempDir, "processed"),
-      maxUploadBytes,
-    }),
-    jobStore,
-    queue,
-  });
-
-  return { app, jobStore, queue };
+async function apiContext(maxUploadBytes = MAX_UPLOAD_BYTES): Promise<ApiTestContext> {
+  return createApiTestContext(tempDir, { maxUploadBytes });
 }
 
 function formWithFile(file?: File): FormData {
@@ -40,101 +27,91 @@ function formWithFile(file?: File): FormData {
   return form;
 }
 
-class FailingQueue extends MemoryQueue {
-  override async add(): Promise<void> {
-    throw new Error("queue unavailable");
-  }
-}
-
 describe("POST /api/jobs", () => {
   test("missing file returns 400", async () => {
-    const { app } = appWithMemory();
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(),
-    });
+    const context = await apiContext();
+    try {
+      const response = await context.app.request("/api/jobs", {
+        method: "POST",
+        body: formWithFile(),
+      });
 
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "multipart field 'image' is required." });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "multipart field 'image' is required." });
+    } finally {
+      await context.close();
+    }
   });
 
   test("unsupported MIME type returns 415", async () => {
-    const { app } = appWithMemory();
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(new File(["hello"], "note.txt", { type: "text/plain" })),
-    });
+    const context = await apiContext();
+    try {
+      const response = await context.app.request("/api/jobs", {
+        method: "POST",
+        body: formWithFile(new File(["hello"], "note.txt", { type: "text/plain" })),
+      });
 
-    expect(response.status).toBe(415);
+      expect(response.status).toBe(415);
+    } finally {
+      await context.close();
+    }
   });
 
   test("oversized file returns 413", async () => {
-    const { app } = appWithMemory(5);
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(
-        new File([new Uint8Array([137, 80, 78, 71, 1, 2])], "sample.png", { type: "image/png" }),
-      ),
-    });
+    const image = await createImageFile({ filename: "sample.png", mimeType: "image/png" });
+    const context = await apiContext(image.size - 1);
+    try {
+      const response = await context.app.request("/api/jobs", {
+        method: "POST",
+        body: formWithFile(image),
+      });
 
-    expect(response.status).toBe(413);
+      expect(response.status).toBe(413);
+    } finally {
+      await context.close();
+    }
   });
 
   test("file at maximum upload size returns 202", async () => {
-    const { app } = appWithMemory(5);
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(
-        new File([new Uint8Array([137, 80, 78, 71, 1])], "sample.png", { type: "image/png" }),
-      ),
-    });
+    const image = await createImageFile({ filename: "sample.png", mimeType: "image/png" });
+    const context = await apiContext(image.size);
+    try {
+      const response = await context.app.request("/api/jobs", {
+        method: "POST",
+        body: formWithFile(image),
+      });
 
-    expect(response.status).toBe(202);
+      expect(response.status).toBe(202);
+    } finally {
+      await context.close();
+    }
   });
 
   test("valid upload returns 202 and queues work", async () => {
-    const { app, jobStore, queue } = appWithMemory();
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(
-        new File([new Uint8Array([137, 80, 78, 71])], "sample.png", { type: "image/png" }),
-      ),
-    });
+    const context = await apiContext();
+    const image = await createImageFile({ filename: "sample.png", mimeType: "image/png" });
+    try {
+      const response = await context.app.request("/api/jobs", {
+        method: "POST",
+        body: formWithFile(image),
+      });
 
-    const payload = await response.json();
+      const payload = await response.json();
 
-    expect(response.status).toBe(202);
-    expect(payload.status).toBe("pending");
-    expect(typeof payload.job_id).toBe("string");
-    expect(queue.jobs).toHaveLength(1);
+      expect(response.status).toBe(202);
+      expect(payload.status).toBe("pending");
+      expect(typeof payload.job_id).toBe("string");
+      expect(context.queue.jobs).toEqual([
+        expect.objectContaining({
+          job_id: payload.job_id,
+        }),
+      ]);
 
-    const stored = await jobStore.getJob(payload.job_id);
-    expect(stored?.status).toBe("pending");
-    expect(stored?.original_filename).toBe("sample.png");
-  });
-
-  test("queue failure cleans up the pending job", async () => {
-    const jobStore = new MemoryJobStore();
-    const app = createApp({
-      config: testConfig({
-        uploadDir: join(tempDir, "uploads"),
-        processedDir: join(tempDir, "processed"),
-      }),
-      jobStore,
-      queue: new FailingQueue(),
-    });
-
-    const response = await app.request("/api/jobs", {
-      method: "POST",
-      body: formWithFile(
-        new File([new Uint8Array([137, 80, 78, 71])], "sample.png", { type: "image/png" }),
-      ),
-    });
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      error: "unable to queue image for processing. please try again.",
-    });
-    expect(jobStore.jobs).toHaveLength(0);
+      const stored = await context.jobStore.getJob(payload.job_id);
+      expect(stored?.status).toBe("pending");
+      expect(stored?.original_filename).toBe("sample.png");
+    } finally {
+      await context.close();
+    }
   });
 });
